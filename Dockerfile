@@ -50,6 +50,21 @@ RUN set -eu; \
     done; \
     echo "AUR packages for the image:"; ls -1 /aur-out
 
+# ---- yay builder (INCLUDE_YAY) ----------------------------------------------
+# Builds the yay AUR helper for use *inside* the running desktop, for trying
+# packages before adding them to the lists. Separate from aur-builder so
+# toggling it doesn't rebuild your AUR packages. Off by default.
+FROM archlinux:latest AS yay-builder
+ARG INCLUDE_YAY=false
+RUN set -eu; \
+    mkdir -p /yay-out; \
+    case "$INCLUDE_YAY" in true|1|yes) ;; *) echo "INCLUDE_YAY=$INCLUDE_YAY: not including yay."; exit 0 ;; esac; \
+    pacman -Syu --noconfirm --needed base-devel git; \
+    useradd -m builder; \
+    su builder -c 'cd ~ && git clone --depth 1 https://aur.archlinux.org/yay-bin.git && cd yay-bin && makepkg --noconfirm'; \
+    find /home/builder/yay-bin -name 'yay-bin-*.pkg.tar.*' ! -name '*-debug-*' ! -name '*.sig' -exec cp {} /yay-out/ \; ; \
+    ls -1 /yay-out
+
 # ---- image ----------------------------------------------------------------
 FROM archlinux:latest
 
@@ -87,13 +102,28 @@ RUN if ls /tmp/aur-out/*.pkg.tar.* >/dev/null 2>&1; then \
  && pacman -Scc --noconfirm \
  && rm -rf /var/cache/pacman/pkg/* /tmp/aur-out
 
-# 4) Fixups. After all installs, since layer 2 may have upgraded these.
+# 4) yay + base-devel, only when built with INCLUDE_YAY=true. The makepkg.conf
+#    tweaks match aur-builder: no debug packages, parallel make.
+COPY --from=yay-builder /yay-out/ /tmp/yay-out/
+RUN if ls /tmp/yay-out/*.pkg.tar.* >/dev/null 2>&1; then \
+        pacman -Syu --noconfirm --needed base-devel git \
+     && pacman -U --noconfirm --needed /tmp/yay-out/*.pkg.tar.* \
+     && sed -i -e '/^OPTIONS=/s/\([( ]\)debug\([ )]\)/\1!debug\2/' \
+               -e 's/^#\?MAKEFLAGS=.*/MAKEFLAGS="-j$(nproc)"/' /etc/makepkg.conf; \
+    fi \
+ && pacman -Scc --noconfirm \
+ && rm -rf /var/cache/pacman/pkg/* /tmp/yay-out
+
+# 5) Fixups. After all installs, since layers 2-4 may have upgraded these.
 #    kwin_wayland ships with the cap_sys_nice file capability. Docker's default
 #    capability set doesn't include it, so exec() fails with EPERM. KWin only
 #    uses it for realtime scheduling, which a headless session doesn't need.
 RUN setcap -r /usr/bin/kwin_wayland \
  && sed -i 's/^#\s*\(en_US.UTF-8\)/\1/' /etc/locale.gen && locale-gen \
- && echo '%wheel ALL=(ALL:ALL) ALL' > /etc/sudoers.d/wheel
+ && echo '%wheel ALL=(ALL:ALL) ALL' > /etc/sudoers.d/wheel \
+ # Record what the image shipped with, for rdesktop-ng-new-packages.
+ && mkdir -p /usr/share/rdesktop-ng \
+ && pacman -Qqe | sort > /usr/share/rdesktop-ng/build-packages.txt
 
 COPY root/ /
 

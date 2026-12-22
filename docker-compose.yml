@@ -2,7 +2,10 @@
 # this file. See .env.example for the full list with descriptions.
 services:
   rdesktop:
-    build: .
+    build:
+      context: .
+      args:
+        INCLUDE_YAY: ${INCLUDE_YAY:-false}
     image: ${IMAGE:-docker-rdesktop-ng:latest}
     container_name: ${CONTAINER_NAME:-rdesktop-ng}
     hostname: ${HOSTNAME_OVERRIDE:-rdesktop-ng}

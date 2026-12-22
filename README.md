@@ -226,11 +226,50 @@ the AUR change daily, so run the validator again right before you build.
 Each list is installed in its own layer, so editing one doesn't reinstall
 Plasma.
 
-### Installing at runtime
+### Trying packages inside the desktop
 
-You can also run `sudo pacman -S <pkg>` inside the desktop. Those packages
-are gone when the container is recreated, so put anything you want to keep
-in `pacman-packages.txt` or `aur-packages.txt`.
+You can install packages in the running desktop to try them out, then make
+the ones you keep permanent:
+
+```sh
+sudo pacman -Syu htop          # official repos
+yay -S some-aur-package        # AUR (needs INCLUDE_YAY=true, see below)
+rdesktop-ng-new-packages       # what you've added since the image was built
+```
+
+`rdesktop-ng-new-packages` prints the packages you've explicitly installed
+since the image was built, split by list and ready to paste:
+
+```
+# add to pacman-packages.txt
+htop
+
+# add to aur-packages.txt
+some-aur-package
+```
+
+Paste them into your lists on the host, run `./validate-packages.sh`, then
+`docker compose build`. Anything installed at runtime is gone when the
+container is recreated, so don't skip this step for packages you want to keep.
+
+Use `-Syu` (a full upgrade) rather than `-S` at runtime. The image's package
+databases are from build time, and installing against stale databases can
+fail or leave a partial upgrade.
+
+#### yay (INCLUDE_YAY)
+
+The image has no AUR helper by default. Set `INCLUDE_YAY=true` in `.env`
+and rebuild to include `yay` with `base-devel` and `git`, which adds about
+550 MB:
+
+```sh
+echo INCLUDE_YAY=true >> .env
+docker compose build && docker compose up -d
+```
+
+`yay` asks for your password (`RDP_PASSWORD`) when it needs sudo. `yay`
+is built in its own stage, so switching it on or off doesn't rebuild your AUR
+packages.
 
 ## What works
 
@@ -267,6 +306,7 @@ core-packages.txt                             packages the image needs
 pacman-packages.txt.example                   default extras; copy to pacman-packages.txt
 aur-packages.txt.example                      AUR packages (none by default); copy to aur-packages.txt
 validate-packages.sh                          check the package lists before building
+root/usr/local/bin/rdesktop-ng-new-packages   list packages installed since build, for the lists
 docker-compose.yml, .env.example              every setting as a variable
 docker-compose.override.yml.example           extra volumes/devices, merged by Compose
 seccomp-userns.json                           Docker's seccomp profile + user namespaces (Electron/Chromium apps)

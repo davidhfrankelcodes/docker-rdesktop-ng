@@ -1,0 +1,33 @@
+#!/bin/bash
+# List packages installed since the image was built, formatted for the
+# package lists, so tried-out packages can be made permanent:
+#
+#   rdesktop-ng-new-packages
+#   -> copy the lines into pacman-packages.txt / aur-packages.txt on the host,
+#      run ./validate-packages.sh, then docker compose build.
+#
+# Only explicitly installed packages are listed (not their dependencies).
+set -euo pipefail
+
+manifest=/usr/share/rdesktop-ng/build-packages.txt
+[[ -r "$manifest" ]] || { echo "No build manifest at $manifest" >&2; exit 1; }
+
+new_all="$(comm -13 "$manifest" <(pacman -Qqe | sort))"
+# pacman -Qqm exits 1 when there are no foreign packages.
+foreign="$( (pacman -Qqem || true) | sort)"
+repo="$(comm -23 <(echo "$new_all") <(echo "$foreign") | sed '/^$/d')"
+aur="$(comm -12 <(echo "$new_all") <(echo "$foreign") | sed '/^$/d')"
+
+if [[ -z "$repo" && -z "$aur" ]]; then
+    echo "Nothing installed since the image was built."
+    exit 0
+fi
+if [[ -n "$repo" ]]; then
+    echo "# add to pacman-packages.txt"
+    echo "$repo"
+fi
+if [[ -n "$aur" ]]; then
+    [[ -n "$repo" ]] && echo
+    echo "# add to aur-packages.txt"
+    echo "$aur"
+fi
