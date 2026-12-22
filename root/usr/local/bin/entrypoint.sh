@@ -59,6 +59,23 @@ if [[ "$have_render" == 0 ]]; then
     exit 1
 fi
 
+# ---- user namespaces (Chromium/Electron sandbox) ---------------------------
+# VS Code, Chrome, Slack, etc. sandbox themselves with unprivileged user
+# namespaces. Docker's default seccomp profile blocks them, so those apps
+# crash on startup (often leaving a core.* file behind).
+if ! setpriv --reuid="$PUID" --regid="$PGID" --clear-groups \
+        unshare --user --map-root-user --net --pid --fork true 2>/dev/null; then
+    log "WARNING: user namespaces are blocked in this container."
+    log "  Chromium/Electron apps (VS Code, Chrome, Slack...) will crash on start."
+    log "  Fix: run with '--security-opt seccomp=seccomp-userns.json' (docker-compose.yml does)."
+    if [[ -r /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]] \
+       && [[ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns)" == 1 ]]; then
+        log "  This host's AppArmor also restricts them (Ubuntu 23.10+). On the host:"
+        log "    sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0"
+    fi
+    log "  Or start those apps with --no-sandbox (less safe)."
+fi
+
 # ---- TLS certificate for RDP ---------------------------------------------
 SSL_DIR="$HOME_DIR/.config/rdesktop-ng/ssl"
 mkdir -p "$SSL_DIR"

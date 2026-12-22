@@ -20,6 +20,11 @@ services:
       #   /dev/udmabuf  software rendering (llvmpipe), no GPU needed
       #   /dev/dri      GPU acceleration (Intel/AMD)
       - ${RENDER_DEVICE:-/dev/udmabuf}:${RENDER_DEVICE:-/dev/udmabuf}
+    security_opt:
+      # Docker's default seccomp profile plus user namespaces, which
+      # Chromium/Electron apps (VS Code, Chrome, Slack...) need for their
+      # sandbox. Without it they crash on startup.
+      - seccomp=${SECCOMP_PROFILE:-./seccomp-userns.json}
     shm_size: ${SHM_SIZE:-1gb}
     ports:
       - ${RDP_BIND:-0.0.0.0}:${RDP_PORT:-3389}:3389

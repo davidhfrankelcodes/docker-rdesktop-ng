@@ -38,6 +38,7 @@ Or without compose:
 docker build -t docker-rdesktop-ng .
 docker run -d --name rdesktop-ng \
   --device /dev/udmabuf \
+  --security-opt seccomp=seccomp-userns.json \
   --shm-size 1g \
   -p 3389:3389 \
   -e RDP_PASSWORD=changeme \
@@ -68,6 +69,29 @@ If neither device is present, the container stops at startup with an error
 saying so. The entrypoint adds the desktop user to whatever groups own these
 device nodes, so you don't need `--group-add`.
 
+## VS Code, Chrome and other Chromium/Electron apps
+
+VS Code, Chrome, Chromium, Slack, Discord, Obsidian and other apps built on
+Chromium or Electron sandbox themselves with unprivileged **user
+namespaces**. Docker's default seccomp profile blocks those, so the apps
+crash on startup with a sandbox error, often leaving a `core.*` file in
+the directory you launched them from.
+
+`seccomp-userns.json` is Docker's default profile with one change: it
+allows `clone`, `clone3`, `unshare` and `setns`, the calls needed to create
+namespaces. `docker-compose.yml` uses it automatically; with `docker run`,
+pass `--security-opt seccomp=seccomp-userns.json`. The apps then run with
+their sandbox working, with no `--no-sandbox` needed.
+
+To install VS Code, add `code` (Arch's open-source build) to
+`pacman-packages.txt`, or `visual-studio-code-bin` (Microsoft's build, with
+the Marketplace) to `aur-packages.txt`. Both were tested.
+
+If user namespaces are still blocked, the container prints a warning at
+startup. On Ubuntu 23.10+ hosts, AppArmor also restricts them; the warning
+gives the `sysctl` that fixes it. As a last resort, start the app with
+`--no-sandbox`.
+
 ## Configuration
 
 Everything in `docker-compose.yml` is a variable with a default. To change
@@ -81,7 +105,7 @@ docker compose up -d
 
 Besides the container variables below, `.env` sets the published port and
 bind address (`RDP_PORT`, `RDP_BIND`), the render device (`RENDER_DEVICE`),
-`SHM_SIZE`, `CONFIG_DIR`, the container name, hostname, image tag, and
+the seccomp profile (`SECCOMP_PROFILE`), `SHM_SIZE`, `CONFIG_DIR`, the container name, hostname, image tag, and
 restart policy.
 
 For anything `.env` can't express, such as extra volume mounts, more
@@ -219,6 +243,8 @@ Tested with FreeRDP 3 against Plasma 6.8.4:
   was on the client clipboard before connecting isn't sent.
 - Reconnecting: the desktop and open apps stay as you left them.
 - X11 apps through Xwayland.
+- VS Code (both `code` and `visual-studio-code-bin`) with its sandbox
+  working, using `seccomp-userns.json`.
 - Software rendering (`/dev/udmabuf`) and a GPU (`/dev/dri`).
 
 ## Limitations
@@ -243,6 +269,7 @@ aur-packages.txt.example                      AUR packages (none by default); co
 validate-packages.sh                          check the package lists before building
 docker-compose.yml, .env.example              every setting as a variable
 docker-compose.override.yml.example           extra volumes/devices, merged by Compose
+seccomp-userns.json                           Docker's seccomp profile + user namespaces (Electron/Chromium apps)
 root/
   usr/local/bin/entrypoint.sh                 root: user, devices, cert, dbus, drop privileges
   usr/local/libexec/rdesktop-ng/session.sh    user: Plasma config, PipeWire, startplasma-wayland
