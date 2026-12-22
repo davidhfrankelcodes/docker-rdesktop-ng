@@ -30,6 +30,7 @@ monitor.
 
 ```sh
 docker compose up -d --build   # uses pacman-packages.txt(.example)
+docker logs rdesktop-ng | grep password   # the generated login password
 ```
 
 Or without compose:
@@ -41,7 +42,7 @@ docker run -d --name rdesktop-ng \
   --security-opt seccomp=seccomp-userns.json \
   --shm-size 1g \
   -p 3389:3389 \
-  -e RDP_PASSWORD=changeme \
+  -e RDP_PASSWORD=pick-a-password \
   -v "$PWD/config:/config" \
   docker-rdesktop-ng
 ```
@@ -52,7 +53,7 @@ The image uses a self-signed certificate, so accept the warning or use
 `/cert:ignore` (FreeRDP).
 
 ```sh
-xfreerdp3 /v:localhost /u:rdp-user /p:changeme /cert:ignore /gfx /dynamic-resolution +clipboard
+xfreerdp3 /v:localhost /u:rdp-user /p:pick-a-password /cert:ignore /gfx /dynamic-resolution +clipboard
 ```
 
 ## A render device is required
@@ -128,7 +129,7 @@ override.
 | Variable | Default | Meaning |
 |---|---|---|
 | `RDP_USER` | `rdp-user` | Login name. Also the Linux user, in `wheel` for `sudo`. |
-| `RDP_PASSWORD` | *(generated)* | Login and sudo password. If unset on first start, a random one is printed in `docker logs`. |
+| `RDP_PASSWORD` | *(generated)* | Login and sudo password. There is no fixed default: if unset, a random one is generated on first start, printed in `docker logs`, and saved in `/config/.config/rdesktop-ng/generated-password` so it survives recreating the container. |
 | `RDP_PASSWORD_FILE` | | Read the password from a file (Docker secrets). |
 | `PUID` / `PGID` | `1000` | UID/GID of the user, so files in `/config` belong to you on the host. |
 | `RESOLUTION` | `1920x1080` | Starting size of the virtual screen. Clients that send their size (`/dynamic-resolution` in FreeRDP, "resize" in Remmina/mstsc) resize it. |
@@ -309,7 +310,8 @@ validate-packages.sh                          check the package lists before bui
 root/usr/local/bin/rdesktop-ng-new-packages   list packages installed since build, for the lists
 docker-compose.yml, .env.example              every setting as a variable
 docker-compose.override.yml.example           extra volumes/devices, merged by Compose
-seccomp-userns.json                           Docker's seccomp profile + user namespaces (Electron/Chromium apps)
+seccomp-userns.json                           Docker's seccomp profile + user namespaces (Electron/Chromium apps; Apache-2.0)
+LICENSE, THIRD_PARTY_NOTICES.md, LICENSES/    MIT for this project; Apache-2.0 notice for the seccomp profile
 root/
   usr/local/bin/entrypoint.sh                 root: user, devices, cert, dbus, drop privileges
   usr/local/libexec/rdesktop-ng/session.sh    user: Plasma config, PipeWire, startplasma-wayland
@@ -317,3 +319,9 @@ root/
   usr/local/libexec/rdesktop-ng/krdp.sh       keeps krdpserver running
   etc/xdg/autostart/rdesktop-ng-krdp.desktop  starts krdp.sh with the session
 ```
+
+## License
+
+MIT; see [`LICENSE`](LICENSE). The exception is `seccomp-userns.json`, a
+modified copy of Docker's default seccomp profile, which stays under the
+Apache License 2.0; see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

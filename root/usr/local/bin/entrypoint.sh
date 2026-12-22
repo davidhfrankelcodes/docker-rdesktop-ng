@@ -28,12 +28,26 @@ fi
 if [[ -n "${RDP_PASSWORD_FILE:-}" ]]; then
     RDP_PASSWORD="$(<"$RDP_PASSWORD_FILE")"
 fi
+# With no password configured, generate one on first start and keep it in
+# /config, so recreating the container doesn't silently change it. There is
+# deliberately no fixed default password.
+GENERATED_PW="$HOME_DIR/.config/rdesktop-ng/generated-password"
 if [[ -n "${RDP_PASSWORD:-}" ]]; then
     echo "$RDP_USER:$RDP_PASSWORD" | chpasswd
-elif [[ "$new_user" == 1 ]]; then
-    RDP_PASSWORD="$(openssl rand -base64 12)"
+elif [[ -s "$GENERATED_PW" ]]; then
+    # Only on a fresh user: on a plain restart keep whatever is set now,
+    # e.g. after `passwd` inside the desktop.
+    if [[ "$new_user" == 1 ]]; then
+        echo "$RDP_USER:$(<"$GENERATED_PW")" | chpasswd
+    fi
+    log "No RDP_PASSWORD set; using the generated password saved in $GENERATED_PW"
+else
+    RDP_PASSWORD="$(openssl rand -base64 18 | tr -d '/+=' | cut -c1-20)"
+    mkdir -p "$(dirname "$GENERATED_PW")"
+    (umask 077; printf '%s\n' "$RDP_PASSWORD" > "$GENERATED_PW")
     echo "$RDP_USER:$RDP_PASSWORD" | chpasswd
     log "No RDP_PASSWORD set. Generated password for '$RDP_USER': $RDP_PASSWORD"
+    log "  (saved in $GENERATED_PW; set RDP_PASSWORD to choose your own)"
 fi
 mkdir -p "$HOME_DIR"
 chown "$PUID:$PGID" "$HOME_DIR"

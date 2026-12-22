@@ -13,7 +13,7 @@ services:
       PUID: ${PUID:-1000}
       PGID: ${PGID:-1000}
       RDP_USER: ${RDP_USER:-rdp-user}
-      RDP_PASSWORD: ${RDP_PASSWORD:-changeme}
+      RDP_PASSWORD: ${RDP_PASSWORD:-}  # empty: generated on first start, see logs
       RDP_PASSWORD_FILE: ${RDP_PASSWORD_FILE:-}
       RESOLUTION: ${RESOLUTION:-1920x1080}
       RDP_QUALITY: ${RDP_QUALITY:-}
