@@ -1,0 +1,7 @@
+#!/bin/bash
+# kwin_wayland_wrapper runs "kwin_wayland" from PATH. This shim sits first in
+# PATH and switches KWin to its headless virtual backend (no DRM/KMS, no seat).
+res="${RESOLUTION:-1920x1080}"
+width="${res%%x*}"
+height="${res##*x}"
+exec /usr/bin/kwin_wayland --virtual --width "$width" --height "$height" --no-lockscreen "$@"

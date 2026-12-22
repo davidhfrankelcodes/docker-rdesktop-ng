@@ -1,0 +1,28 @@
+# Every setting can be overridden from the environment or a .env file next to
+# this file. See .env.example for the full list with descriptions.
+services:
+  rdesktop:
+    build: .
+    image: ${IMAGE:-docker-rdesktop-ng:latest}
+    container_name: ${CONTAINER_NAME:-rdesktop-ng}
+    hostname: ${HOSTNAME_OVERRIDE:-rdesktop-ng}
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      RDP_USER: ${RDP_USER:-rdp-user}
+      RDP_PASSWORD: ${RDP_PASSWORD:-changeme}
+      RDP_PASSWORD_FILE: ${RDP_PASSWORD_FILE:-}
+      RESOLUTION: ${RESOLUTION:-1920x1080}
+      RDP_QUALITY: ${RDP_QUALITY:-}
+      TZ: ${TZ:-Etc/UTC}
+    devices:
+      # KWin needs a render device:
+      #   /dev/udmabuf  software rendering (llvmpipe), no GPU needed
+      #   /dev/dri      GPU acceleration (Intel/AMD)
+      - ${RENDER_DEVICE:-/dev/udmabuf}:${RENDER_DEVICE:-/dev/udmabuf}
+    shm_size: ${SHM_SIZE:-1gb}
+    ports:
+      - ${RDP_BIND:-0.0.0.0}:${RDP_PORT:-3389}:3389
+    volumes:
+      - ${CONFIG_DIR:-./config}:/config
+    restart: ${RESTART_POLICY:-unless-stopped}

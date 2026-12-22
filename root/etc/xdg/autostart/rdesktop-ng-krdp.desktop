@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=RDP server (rdesktop-ng)
+Exec=/usr/local/libexec/rdesktop-ng/krdp.sh
+NoDisplay=true
+X-KDE-autostart-phase=1
