@@ -121,59 +121,92 @@ password on every start.
 
 ## Choosing packages
 
-The image installs two package lists:
+The image installs three package lists:
 
 - **`core-packages.txt`**: what the desktop and RDP need. Leave it alone
   unless you know what you're removing.
-- **`pacman-packages.txt`**: your apps. This file is git-ignored, so your
-  list stays yours. If it doesn't exist, the build uses
-  `pacman-packages.txt.example` (Firefox, Dolphin, Kate, Okular and a few
-  more).
+- **`pacman-packages.txt`**: your apps from the official repos. If it
+  doesn't exist, the build uses `pacman-packages.txt.example` (Firefox,
+  Dolphin, Kate, Okular and a few more).
+- **`aur-packages.txt`**: your [AUR](https://aur.archlinux.org) packages.
+  If it doesn't exist, the build uses `aur-packages.txt.example`, which
+  installs nothing.
+
+Your two lists are git-ignored, so they stay yours.
 
 ```sh
 cp pacman-packages.txt.example pacman-packages.txt
-$EDITOR pacman-packages.txt
+cp aur-packages.txt.example aur-packages.txt
+$EDITOR pacman-packages.txt aur-packages.txt
 ./validate-packages.sh        # catches mistakes in seconds
 docker compose build
 ```
 
-Put one or more names per line; `#` starts a comment. Anything `pacman -S`
-accepts from the official repos works: package names, groups
-(`kde-utilities`), virtual packages (`ttf-font`), and `repo/name`. AUR
-packages are not available.
+Put one or more names per line; `#` starts a comment. `pacman-packages.txt`
+takes anything `pacman -S` accepts from the official repos: package names,
+groups (`kde-utilities`), virtual packages (`ttf-font`), and `repo/name`.
+`aur-packages.txt` takes AUR package names; their AUR dependencies are
+pulled in automatically.
+
+### AUR packages
+
+AUR packages are built in a separate `aur-builder` stage of the Dockerfile:
+
+- `yay` builds them as an unprivileged user, with tests skipped
+  (`--nocheck`). Build-only dependencies are removed afterwards.
+- Only the finished packages, the ones you listed plus their runtime AUR
+  dependencies, are copied into the image and installed with `pacman -U`.
+  Compilers, `base-devel` and `yay` never reach the image.
+- With an empty list the stage does nothing and never contacts the AUR.
+
+**The AUR is user-submitted and unvetted.** A PKGBUILD runs arbitrary code
+during your build. Read it on aur.archlinux.org before adding a package; the
+validator prints a link for each one. Prefer `-bin` packages where they
+exist: they install prebuilt binaries in seconds instead of compiling.
 
 ### validate-packages.sh
 
 This catches a bad list before `docker build` does. It runs on any machine
-with bash (Linux, macOS, WSL, Git Bash).
+with bash (Linux, macOS, WSL, Git Bash), and checks both lists.
 
 1. **Lint**, with no dependencies: bad names (uppercase, shell characters,
-   pacman options), duplicates, and overlap with core, with line numbers.
+   pacman options), duplicates, overlap with core, and the same package in
+   both lists, with line numbers.
 2. **Resolve**, with Docker: it starts a throwaway container from the
-   Dockerfile's base image and has pacman resolve core and your list in one
-   transaction, using the build's flags. Packages that don't exist (with the
-   AUR named as the likely reason), unmet dependencies, and conflicts, both
-   within your list and against core, all fail here. Nothing is downloaded:
-   pacman's downloader is set to `/bin/false`, and pacman finishes all its
-   checks before it downloads. It takes about 5 seconds.
-3. Without Docker, it falls back to the archlinux.org API. That confirms
-   names and groups exist but can't check dependencies or conflicts.
+   Dockerfile's base image. Nothing is downloaded or installed.
+   - **Repo packages:** pacman resolves core and your list in one
+     transaction, using the build's flags. Missing packages, unmet
+     dependencies, and conflicts fail. pacman's downloader is set to
+     `/bin/false`, and pacman finishes all its checks before downloading.
+   - **AUR packages:** every dependency is followed through the official
+     repos and the AUR, including "provides" alternatives, recursively. It
+     then checks that the AUR packages' runtime dependencies install cleanly
+     alongside everything else, and that no AUR package conflicts with
+     anything in the image. For each package it shows the version, the
+     votes, how recently it was updated, a review link, and whether it's
+     orphaned or flagged out of date.
+   - **Wrong list:** an AUR name in `pacman-packages.txt` gets told to move,
+     and so does a repo name in `aur-packages.txt`.
+3. Without Docker, it only checks names, against archlinux.org and the AUR
+   API.
 
-Options are `--lint-only` and `--no-docker`, and you can pass a file to
-check one that isn't `pacman-packages.txt`. It exits 0 if the list is
-valid, 1 if it isn't, and 2 if the check couldn't run.
+Options are `--lint-only`, `--no-docker`, `--pacman FILE` and `--aur FILE`.
+It exits 0 if the lists are valid, 1 if they aren't, and 2 if the check
+couldn't run.
 
-The check is against today's repos. Arch changes daily, so run it again
-right before you build.
+It can't promise that an AUR package compiles: an upstream download can
+vanish, or the code can fail to build. Only the build shows that, but the
+build fails in the AUR stage, before anything else is rebuilt. The repos and
+the AUR change daily, so run the validator again right before you build.
 
-Your packages are installed in their own layer, so editing the list doesn't
-reinstall Plasma.
+Each list is installed in its own layer, so editing one doesn't reinstall
+Plasma.
 
 ### Installing at runtime
 
 You can also run `sudo pacman -S <pkg>` inside the desktop. Those packages
 are gone when the container is recreated, so put anything you want to keep
-in `pacman-packages.txt`.
+in `pacman-packages.txt` or `aur-packages.txt`.
 
 ## What works
 
@@ -206,7 +239,8 @@ Tested with FreeRDP 3 against Plasma 6.8.4:
 Dockerfile
 core-packages.txt                             packages the image needs
 pacman-packages.txt.example                   default extras; copy to pacman-packages.txt
-validate-packages.sh                          check a package list before building
+aur-packages.txt.example                      AUR packages (none by default); copy to aur-packages.txt
+validate-packages.sh                          check the package lists before building
 docker-compose.yml, .env.example              every setting as a variable
 docker-compose.override.yml.example           extra volumes/devices, merged by Compose
 root/

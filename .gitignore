@@ -2,3 +2,4 @@
 config/
 pacman-packages.txt
 docker-compose.override.yml
+aur-packages.txt

@@ -1,0 +1,22 @@
+# AUR packages, built during `docker build` and installed on top of
+# core-packages.txt and pacman-packages.txt.
+#
+#   cp aur-packages.txt.example aur-packages.txt
+#   ./validate-packages.sh
+#   docker compose build
+#
+# aur-packages.txt is git-ignored. If it doesn't exist, the build uses this
+# example, which installs nothing: AUR code only runs if you opt in.
+#
+# Format: one or more AUR package names per line; '#' starts a comment.
+# AUR dependencies are pulled in automatically. Packages from the official
+# repos go in pacman-packages.txt instead.
+#
+# The AUR is user-submitted and unvetted: a PKGBUILD runs arbitrary code
+# during the build. Read it on aur.archlinux.org before adding a package.
+# Prefer -bin packages where they exist; they build in seconds instead of
+# compiling.
+
+# google-chrome
+# visual-studio-code-bin
+# zoom

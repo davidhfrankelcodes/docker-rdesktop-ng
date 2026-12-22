@@ -6,11 +6,51 @@
 # original rdesktop image did) this runs KWin's headless "virtual" Wayland
 # backend and serves it with KRdp, KDE's own RDP server.
 #
-# Packages come from two lists (same format, parsed by the same awk program
+# Packages come from three lists (same format, parsed by the same awk program
 # as validate-packages.sh):
 #   core-packages.txt     what the image needs; committed
-#   pacman-packages.txt   your extras; git-ignored, falls back to
-#                         pacman-packages.txt.example when absent
+#   pacman-packages.txt   your official-repo extras; git-ignored, falls back
+#                         to pacman-packages.txt.example
+#   aur-packages.txt      your AUR packages; git-ignored, falls back to
+#                         aur-packages.txt.example (empty)
+
+# ---- AUR builder ------------------------------------------------------------
+# Builds AUR packages as an unprivileged user with yay, then keeps only the
+# finished packages the final image needs. Compilers and build deps stay in
+# this stage. With an empty list it does nothing and never contacts the AUR.
+FROM archlinux:latest AS aur-builder
+COPY aur-packages.txt.example aur-packages.tx[t] /tmp/aur/
+RUN set -eu; \
+    mkdir -p /aur-out; \
+    list=/tmp/aur/aur-packages.txt; \
+    [ -f "$list" ] || list="$list.example"; \
+    pkgs="$(awk '{gsub(/\r/,""); sub(/#.*/,""); for(i=1;i<=NF;i++) print $i}' "$list")"; \
+    if [ -z "$pkgs" ]; then echo "No AUR packages in $(basename "$list")."; exit 0; fi; \
+    echo "Building AUR packages from $(basename "$list"):" $pkgs; \
+    pacman -Syu --noconfirm --needed base-devel git sudo; \
+    # No debug packages, parallel make, fast package compression.
+    sed -i -e '/^OPTIONS=/s/\([( ]\)debug\([ )]\)/\1!debug\2/' \
+           -e "s/^#\?MAKEFLAGS=.*/MAKEFLAGS=\"-j$(nproc)\"/" \
+           -e 's/^COMPRESSZST=.*/COMPRESSZST=(zstd -c -T0 -3 -)/' /etc/makepkg.conf; \
+    useradd -m builder; \
+    echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder; \
+    su builder -c 'cd ~ && git clone --depth 1 https://aur.archlinux.org/yay-bin.git && cd yay-bin && makepkg -si --noconfirm'; \
+    before="$(pacman -Qqm)"; \
+    # --removemake drops build-only deps afterwards, so what's left are the
+    # listed packages and their runtime AUR deps. --nocheck skips test suites,
+    # which often fail in containers.
+    su builder -c "yay -S --noconfirm --needed --removemake --mflags --nocheck --answerdiff None --answerclean None $(echo $pkgs)" \
+        || { echo; echo "AUR build failed. ./validate-packages.sh catches most causes; a compile error is the PKGBUILD's."; exit 1; }; \
+    for p in $(pacman -Qqm); do \
+        if echo "$before" | grep -qx "$p"; then case " $(echo $pkgs) " in *" $p "*) ;; *) continue ;; esac; fi; \
+        ver="$(pacman -Q "$p" | cut -d' ' -f2)"; \
+        f="$(find /home/builder/.cache/yay /home/builder/yay-bin -name "$p-$ver-*.pkg.tar.*" ! -name '*.sig' | head -n1)"; \
+        [ -n "$f" ] || { echo "Built package file for $p $ver not found"; exit 1; }; \
+        cp "$f" /aur-out/; \
+    done; \
+    echo "AUR packages for the image:"; ls -1 /aur-out
+
+# ---- image ----------------------------------------------------------------
 FROM archlinux:latest
 
 # 1) Core. Arch tracks upstream KDE closely, so this pulls the latest Plasma.
@@ -38,7 +78,16 @@ RUN list=/tmp/pkgs/pacman-packages.txt; \
  && pacman -Scc --noconfirm \
  && rm -rf /var/cache/pacman/pkg/* /tmp/pkgs
 
-# 3) Fixups. After all installs, since layer 2 may have upgraded these.
+# 3) AUR packages, built in the aur-builder stage. pacman -U pulls their
+#    repo dependencies from the sync databases refreshed in layer 2.
+COPY --from=aur-builder /aur-out/ /tmp/aur-out/
+RUN if ls /tmp/aur-out/*.pkg.tar.* >/dev/null 2>&1; then \
+        pacman -U --noconfirm --needed /tmp/aur-out/*.pkg.tar.*; \
+    fi \
+ && pacman -Scc --noconfirm \
+ && rm -rf /var/cache/pacman/pkg/* /tmp/aur-out
+
+# 4) Fixups. After all installs, since layer 2 may have upgraded these.
 #    kwin_wayland ships with the cap_sys_nice file capability. Docker's default
 #    capability set doesn't include it, so exec() fails with EPERM. KWin only
 #    uses it for realtime scheduling, which a headless session doesn't need.
