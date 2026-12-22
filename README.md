@@ -29,7 +29,7 @@ monitor.
 ## Quick start
 
 ```sh
-docker compose up -d --build
+docker compose up -d --build   # uses pacman-packages.txt(.example)
 ```
 
 Or without compose:
@@ -102,16 +102,61 @@ Logins are checked with PAM against the Linux account, so `passwd` inside
 the desktop also changes the RDP password. Setting `RDP_PASSWORD` resets the
 password on every start.
 
-## Installing software
+## Choosing packages
 
-Firefox is installed. For anything else, use pacman (it's Arch Linux):
+The image installs two package lists:
+
+- **`core-packages.txt`**: what the desktop and RDP need. Leave it alone
+  unless you know what you're removing.
+- **`pacman-packages.txt`**: your apps. This file is git-ignored, so your
+  list stays yours. If it doesn't exist, the build uses
+  `pacman-packages.txt.example` (Firefox, Dolphin, Kate, Okular and a few
+  more).
 
 ```sh
-sudo pacman -Syu gimp
+cp pacman-packages.txt.example pacman-packages.txt
+$EDITOR pacman-packages.txt
+./validate-packages.sh        # catches mistakes in seconds
+docker compose build
 ```
 
-Packages installed this way are lost when the container is recreated. To
-keep them, add them to the `pacman` line in the `Dockerfile`.
+Put one or more names per line; `#` starts a comment. Anything `pacman -S`
+accepts from the official repos works: package names, groups
+(`kde-utilities`), virtual packages (`ttf-font`), and `repo/name`. AUR
+packages are not available.
+
+### validate-packages.sh
+
+This catches a bad list before `docker build` does. It runs on any machine
+with bash (Linux, macOS, WSL, Git Bash).
+
+1. **Lint**, with no dependencies: bad names (uppercase, shell characters,
+   pacman options), duplicates, and overlap with core, with line numbers.
+2. **Resolve**, with Docker: it starts a throwaway container from the
+   Dockerfile's base image and has pacman resolve core and your list in one
+   transaction, using the build's flags. Packages that don't exist (with the
+   AUR named as the likely reason), unmet dependencies, and conflicts, both
+   within your list and against core, all fail here. Nothing is downloaded:
+   pacman's downloader is set to `/bin/false`, and pacman finishes all its
+   checks before it downloads. It takes about 5 seconds.
+3. Without Docker, it falls back to the archlinux.org API. That confirms
+   names and groups exist but can't check dependencies or conflicts.
+
+Options are `--lint-only` and `--no-docker`, and you can pass a file to
+check one that isn't `pacman-packages.txt`. It exits 0 if the list is
+valid, 1 if it isn't, and 2 if the check couldn't run.
+
+The check is against today's repos. Arch changes daily, so run it again
+right before you build.
+
+Your packages are installed in their own layer, so editing the list doesn't
+reinstall Plasma.
+
+### Installing at runtime
+
+You can also run `sudo pacman -S <pkg>` inside the desktop. Those packages
+are gone when the container is recreated, so put anything you want to keep
+in `pacman-packages.txt`.
 
 ## What works
 
@@ -142,6 +187,10 @@ Tested with FreeRDP 3 against Plasma 6.8.4:
 
 ```
 Dockerfile
+core-packages.txt                             packages the image needs
+pacman-packages.txt.example                   default extras; copy to pacman-packages.txt
+validate-packages.sh                          check a package list before building
+docker-compose.yml, .env.example              every setting as a variable
 root/
   usr/local/bin/entrypoint.sh                 root: user, devices, cert, dbus, drop privileges
   usr/local/libexec/rdesktop-ng/session.sh    user: Plasma config, PipeWire, startplasma-wayland

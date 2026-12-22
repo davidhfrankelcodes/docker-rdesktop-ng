@@ -1,2 +1,5 @@
 *
 !root/
+!core-packages.txt
+!pacman-packages.txt
+!pacman-packages.txt.example

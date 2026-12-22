@@ -1,0 +1,31 @@
+# Packages the image needs to work: the Plasma session, KWin, the RDP server,
+# PipeWire for screen capture, and what the startup scripts use.
+#
+# Edit pacman-packages.txt for your own apps instead of this file. Removing
+# something here can break the desktop or RDP.
+#
+# Format (same as pacman-packages.txt): one or more package names per line,
+# '#' starts a comment.
+
+# init (reaps zombies, forwards signals)
+catatonit
+
+# Plasma session + compositor + RDP server
+plasma-desktop plasma-workspace kwin krdp kscreen systemsettings
+xorg-xwayland
+xdg-desktop-portal xdg-desktop-portal-kde xdg-desktop-portal-gtk
+
+# screen capture and audio plumbing
+pipewire pipewire-pulse wireplumber plasma-pa
+
+# look and feel
+breeze breeze-gtk kde-gtk-config noto-fonts
+
+# software rendering
+mesa vulkan-swrast
+
+# a terminal, so a desktop is never useless
+konsole
+
+# used by entrypoint/session scripts
+dbus sudo openssl libcap

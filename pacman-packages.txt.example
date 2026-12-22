@@ -1,0 +1,26 @@
+# Your extra packages, installed on top of core-packages.txt.
+#
+#   cp pacman-packages.txt.example pacman-packages.txt
+#   ./validate-packages.sh
+#   docker compose build
+#
+# pacman-packages.txt is git-ignored, so your list stays yours. If it doesn't
+# exist, the build uses this example.
+#
+# Format: one or more names per line; '#' starts a comment. Anything
+# `pacman -S` accepts from the official repos works: package names, groups
+# (e.g. kde-utilities), virtual packages (e.g. ttf-font), and repo/name
+# (e.g. extra/firefox). AUR packages are NOT available.
+
+# browser
+firefox
+
+# KDE apps
+dolphin kate ark spectacle gwenview okular
+plasma-systemmonitor kinfocenter kmenuedit
+
+# fonts
+noto-fonts-emoji noto-fonts-cjk ttf-hack
+
+# command-line tools
+which nano less git curl
