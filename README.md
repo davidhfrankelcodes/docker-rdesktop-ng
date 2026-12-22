@@ -84,6 +84,23 @@ bind address (`RDP_PORT`, `RDP_BIND`), the render device (`RENDER_DEVICE`),
 `SHM_SIZE`, `CONFIG_DIR`, the container name, hostname, image tag, and
 restart policy.
 
+For anything `.env` can't express, such as extra volume mounts, more
+devices or more environment variables, use a Compose override file. Compose
+loads `docker-compose.override.yml` automatically and merges it on top of
+`docker-compose.yml`, and the file is git-ignored:
+
+```sh
+cp docker-compose.override.yml.example docker-compose.override.yml
+$EDITOR docker-compose.override.yml   # e.g. - ~/Documents:/config/Documents
+docker compose config                 # check the merged result
+docker compose up -d
+```
+
+List entries (volumes, ports, devices) are added to the base file's.
+Single values replace them. A volume with the same container path as a base
+one replaces it. Running with an explicit `-f docker-compose.yml` skips the
+override.
+
 | Variable | Default | Meaning |
 |---|---|---|
 | `RDP_USER` | `rdp-user` | Login name. Also the Linux user, in `wheel` for `sudo`. |
@@ -191,6 +208,7 @@ core-packages.txt                             packages the image needs
 pacman-packages.txt.example                   default extras; copy to pacman-packages.txt
 validate-packages.sh                          check a package list before building
 docker-compose.yml, .env.example              every setting as a variable
+docker-compose.override.yml.example           extra volumes/devices, merged by Compose
 root/
   usr/local/bin/entrypoint.sh                 root: user, devices, cert, dbus, drop privileges
   usr/local/libexec/rdesktop-ng/session.sh    user: Plasma config, PipeWire, startplasma-wayland

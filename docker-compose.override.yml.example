@@ -1,0 +1,38 @@
+# Local additions to docker-compose.yml. Not committed.
+#
+#   cp docker-compose.override.yml.example docker-compose.override.yml
+#
+# Docker Compose loads docker-compose.override.yml automatically when it sits
+# next to docker-compose.yml, and merges it on top: list entries (volumes,
+# ports, devices) are added to the base file's, and single values
+# (shm_size, restart...) replace them. A volume with the same container path
+# as one in the base file replaces that one.
+#
+# Check the merged result with:  docker compose config
+#
+# Note: passing -f docker-compose.yml explicitly skips this file. Plain
+# `docker compose up` picks it up.
+#
+# Uncomment and edit what you need.
+
+services:
+  rdesktop:
+    volumes:
+      # Host folders inside the desktop. /config is the home folder, so
+      # mounting under it makes them show up in Dolphin's home view.
+      # Make sure the host paths are readable by PUID/PGID.
+      # - ~/Documents:/config/Documents
+      # - /mnt/media:/config/Media:ro          # read-only
+      # - /srv/projects:/config/Projects
+
+    # devices:
+      # Add a GPU on top of the default render device.
+      # - /dev/dri:/dev/dri
+
+    # environment:
+      # Extra variables for the container (the main settings belong in .env).
+      # MY_VAR: value
+
+    # ports:
+      # Publish the RDP port a second time, e.g. on another interface.
+      # - 192.168.1.10:13389:3389
