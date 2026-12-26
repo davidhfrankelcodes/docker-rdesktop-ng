@@ -130,7 +130,7 @@ cd "$HOME_DIR"
 exec setpriv --reuid="$PUID" --regid="$PGID" --init-groups \
     env -i \
         HOME="$HOME_DIR" USER="$RDP_USER" LOGNAME="$RDP_USER" SHELL=/bin/bash \
-        PATH=/usr/local/libexec/rdesktop-ng/bin:/usr/local/bin:/usr/bin \
+        PATH="/usr/local/libexec/rdesktop-ng/bin:/usr/local/bin:/usr/bin:$HOME_DIR/.local/bin" \
         LANG="${LANG:-en_US.UTF-8}" TZ="${TZ:-Etc/UTC}" \
         XDG_RUNTIME_DIR="$RUNTIME_DIR" \
         RESOLUTION="${RESOLUTION:-1920x1080}" \
